@@ -1,0 +1,2427 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Portfolio</title>
+
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-color: #070b0e;
+      --accent-blue: #6ec1ff;
+      --accent-pink: #ff6ea9;
+      --font-main: "Pretendard", sans-serif;
+      --font-code: "JetBrains Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-color);
+      color: #fff;
+      font-family: var(--font-main);
+      overflow: hidden;
+      height: 100vh;
+      user-select: none;
+    }
+
+    /* ==== 배경 플루이드 캔버스 ==== */
+    #fluid-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      filter: blur(6px) contrast(16);
+      transition: filter 0.5s;
+    }
+
+    #fluidCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* ==== 공통 UI 레이어 ==== */
+    .ui-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      transition: opacity 0.3s ease;
+      opacity: 0;
+      z-index: 10;
+    }
+
+    .ui-layer.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .ui-layer.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* 클릭 영역 (HOME / SUB 메뉴용) */
+    .click-area {
+      position: absolute;
+      cursor: pointer;
+      pointer-events: auto;
+      /* debug: background: rgba(255,0,0,0.2); */
+    }
+
+    /* 스크롤 진행 바 */
+    #scroll-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 4px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-blue), var(--accent-pink));
+      z-index: 1000;
+      transition: width 0.1s linear;
+    }
+
+    #home-text,
+    #sub-text {
+      position: fixed;
+      left: 24px;
+      z-index: 30;
+      font-family: var(--font-code);
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.7);
+      text-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
+    }
+
+    #home-text {
+      top: 24px;
+    }
+
+    #sub-text {
+      top: 24px;
+      display: none;
+    }
+
+    #btnHome {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      z-index: 9999;
+      border-radius: 999px;
+      border: 1px solid rgba(190, 210, 255, 0.9);
+      background: rgba(6, 10, 24, 0.9);
+      color: #e5ecff;
+      font-size: 11px;
+      padding: 6px 16px;
+      cursor: pointer;
+      font-family: var(--font-code);
+      display: none;
+      pointer-events: auto;
+    }
+
+    #btnHome:hover {
+      background: rgba(35, 45, 80, 0.95);
+    }
+
+    /* 전환 UI */
+    #transition-ui h2 {
+      font-size: 2rem;
+      font-family: var(--font-code);
+      color: var(--accent-blue);
+      text-align: center;
+    }
+
+    #countdown {
+      margin-top: 8px;
+      font-family: var(--font-code);
+      font-size: 1rem;
+      color: #aaa;
+      text-align: center;
+    }
+
+    /* ==== CONTENTS 액체 캐러셀 ==== */
+    #contents-ui {
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 40px;
+      z-index: 40;
+    }
+
+    .contents-shell {
+      width: 100%;
+      max-width: 1100px;
+      padding: 0 24px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .contents-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 10px;
+    }
+
+    .contents-header-title h1 {
+      margin: 0;
+      font-family: var(--font-code);
+      letter-spacing: 0.12em;
+      font-size: 18px;
+    }
+
+    .contents-header-title span {
+      font-size: 12px;
+      color: rgba(230, 235, 255, 0.7);
+    }
+
+    #poster-rail {
+      position: relative;
+      width: 100%;
+      height: 300px;
+      overflow: visible;
+    }
+
+    .contents-hint {
+      margin-top: 6px;
+      font-size: 11px;
+      color: rgba(210, 220, 245, 0.8);
+      font-family: var(--font-code);
+      text-align: center;
+    }
+
+    .contents-hint span {
+      color: var(--accent-pink);
+    }
+
+    .poster-item {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 190px;
+      height: 260px;
+      border-radius: 40px 70px 50px 70px;
+      background: rgba(8, 12, 30, 0.98);
+      box-shadow:
+        0 24px 40px rgba(0, 0, 0, 0.6),
+        0 0 0 1px rgba(190, 210, 255, 0.65);
+      transform: translate(-50%, -50%);
+      cursor: pointer;
+      overflow: hidden;
+      transition:
+        transform 0.1s linear,
+        opacity 0.1s linear,
+        box-shadow 0.1s linear;
+    }
+
+    .poster-thumb {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(110, 193, 255, 0.3), transparent 55%),
+        radial-gradient(circle at 100% 100%, rgba(255, 110, 169, 0.3), transparent 55%);
+    }
+
+    .poster-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .poster-meta {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 10px 12px 12px;
+      background: linear-gradient(to top, rgba(5, 6, 12, 0.95), rgba(5, 6, 12, 0));
+      backdrop-filter: blur(8px);
+      z-index: 2;
+    }
+
+    .poster-code {
+      font-family: var(--font-code);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(220, 235, 255, 0.85);
+    }
+
+    .poster-name {
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .poster-tagline {
+      margin-top: 2px;
+      font-size: 11px;
+      color: rgba(230, 240, 255, 0.85);
+    }
+
+    @media (max-width: 768px) {
+      .poster-item {
+        width: 150px;
+        height: 220px;
+      }
+
+      #poster-rail {
+        height: 260px;
+      }
+    }
+
+    /* ===== UX/UI 맵 (다크) ===== */
+    #uxui-game-ui {
+      justify-content: flex-start;
+      padding-top: 40px;
+      z-index: 40;
+    }
+
+    .uxui-shell {
+      width: 100%;
+      max-width: 1040px;
+      padding: 0 24px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .uxui-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .uxui-header-left h1 {
+      margin: 0;
+      font-family: var(--font-code);
+      font-size: 18px;
+      letter-spacing: 0.12em;
+    }
+
+    .uxui-header-left span {
+      font-size: 12px;
+      color: rgba(230, 235, 255, 0.7);
+    }
+
+    .uxui-btn-back {
+      border-radius: 999px;
+      border: 1px solid rgba(180, 210, 255, 0.9);
+      background: rgba(10, 14, 30, 0.9);
+      color: #e5ecff;
+      font-size: 11px;
+      padding: 6px 14px;
+      cursor: pointer;
+      font-family: var(--font-code);
+    }
+
+    .uxui-btn-back:hover {
+      background: rgba(35, 45, 75, 0.95);
+    }
+
+    #uxuiGameCanvas {
+      width: 100%;
+      max-width: 1040px;
+      border-radius: 18px;
+      border: 1px solid rgba(130, 150, 220, 0.8);
+      background:
+        radial-gradient(circle at 0% 0%, #182032, #050814),
+        radial-gradient(circle at 100% 100%, #171e33, #050814);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.85);
+      display: block;
+    }
+
+    #uxuiInfoPanel {
+      width: 100%;
+      max-width: 1040px;
+      background: rgba(8, 11, 24, 0.92);
+      border-radius: 18px;
+      border: 1px solid rgba(130, 150, 220, 0.6);
+      padding: 18px 20px 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: 12px 24px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+      color: #f4f6ff;
+      backdrop-filter: blur(18px);
+    }
+
+    #uxuiInfoPanel h2 {
+      margin: 0 0 4px;
+      font-size: 20px;
+    }
+
+    #uxuiInfoPanel p {
+      margin: 3px 0;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    #uxuiInfoPanel .uxui-sub {
+      color: #9ba5c6;
+      font-size: 12px;
+    }
+
+    .uxui-badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-size: 11px;
+    }
+
+    .uxui-badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(160, 175, 225, 0.9);
+      background: rgba(12, 16, 35, 0.95);
+    }
+
+    #uxuiInfoPanel ul {
+      margin: 6px 0;
+      padding-left: 18px;
+      font-size: 13px;
+    }
+
+    #uxuiInfoPanel a {
+      color: var(--accent-pink);
+      text-decoration: none;
+      font-size: 13px;
+    }
+
+    #uxuiInfoPanel a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 768px) {
+      #uxuiInfoPanel {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* ===== GRAPHIC / PRODUCT ===== */
+    #graphic-ui {
+      justify-content: flex-start;
+      padding-top: 40px;
+      z-index: 40;
+    }
+
+    .graphic-shell {
+      width: 100%;
+      max-width: 1100px;
+      padding: 0 24px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .graphic-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .graphic-header-title h1 {
+      margin: 0;
+      font-family: var(--font-code);
+      letter-spacing: 0.12em;
+      font-size: 18px;
+    }
+
+    .graphic-header-title span {
+      font-size: 12px;
+      color: rgba(230, 235, 255, 0.7);
+    }
+
+    .graphic-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .graphic-item {
+      position: relative;
+      height: 260px;
+      border-radius: 24px;
+      overflow: hidden;
+      background: radial-gradient(circle at 0% 0%, rgba(110, 193, 255, 0.4), transparent 55%),
+        radial-gradient(circle at 100% 100%, rgba(255, 110, 169, 0.4), transparent 55%),
+        #050812;
+      box-shadow:
+        0 24px 50px rgba(0, 0, 0, 0.8),
+        0 0 0 1px rgba(190, 210, 255, 0.5);
+      cursor: pointer;
+    }
+
+    .graphic-item-inner {
+      position: absolute;
+      inset: 12px;
+      border-radius: inherit;
+      overflow: hidden;
+    }
+
+    .graphic-item-inner img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .graphic-item-label {
+      position: absolute;
+      left: 14px;
+      bottom: 12px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: var(--font-code);
+      background: rgba(6, 8, 20, 0.9);
+      border: 1px solid rgba(200, 210, 255, 0.95);
+    }
+
+    /* ===== DETAIL PAGE ===== */
+    #detail-ui {
+      justify-content: flex-start;
+      align-items: center;
+      padding: 60px 0 40px;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(110, 193, 255, 0.18), transparent 55%),
+        radial-gradient(circle at 100% 100%, rgba(255, 110, 169, 0.18), transparent 55%),
+        #05070e;
+      z-index: 50;
+    }
+
+    .detail-shell {
+      width: 100%;
+      max-width: 1040px;
+      padding: 0 24px 40px;
+      max-height: 100%;
+      overflow-y: auto;
+    }
+
+    .detail-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .detail-title-wrap h1 {
+      margin: 0;
+      font-size: 32px;
+      letter-spacing: -0.02em;
+    }
+
+    .detail-title-wrap p {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: rgba(225, 230, 255, 0.7);
+    }
+
+    .detail-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .detail-pill {
+      border-radius: 999px;
+      border: 1px solid rgba(150, 170, 240, 0.9);
+      padding: 4px 10px;
+      font-size: 11px;
+      font-family: var(--font-code);
+      color: rgba(230, 235, 255, 0.95);
+      background: rgba(10, 16, 40, 0.9);
+    }
+
+    .detail-btn-back {
+      border-radius: 999px;
+      border: 1px solid rgba(180, 210, 255, 0.9);
+      background: rgba(10, 14, 30, 0.9);
+      color: #e5ecff;
+      font-size: 11px;
+      padding: 6px 18px;
+      cursor: pointer;
+      font-family: var(--font-code);
+      white-space: nowrap;
+    }
+
+    .detail-btn-back:hover {
+      background: rgba(35, 45, 75, 0.95);
+    }
+
+    .detail-hero {
+      position: relative;
+      width: 100%;
+      height: 320px;
+      border-radius: 24px;
+      overflow: hidden;
+      margin-bottom: 28px;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(110, 193, 255, 0.4), transparent 55%),
+        radial-gradient(circle at 100% 100%, rgba(255, 110, 169, 0.4), transparent 55%),
+        #050812;
+      box-shadow:
+        0 28px 60px rgba(0, 0, 0, 0.9),
+        0 0 0 1px rgba(170, 190, 255, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #f5f7ff;
+      font-family: var(--font-code);
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .detail-hero img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .detail-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.4fr);
+      gap: 28px;
+    }
+
+    .detail-section-title {
+      font-size: 13px;
+      font-family: var(--font-code);
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(180, 195, 255, 0.9);
+      margin-bottom: 6px;
+    }
+
+    .detail-body p {
+      font-size: 13px;
+      line-height: 1.7;
+      color: #e7e9ff;
+      margin: 4px 0 10px;
+    }
+
+    .detail-body ul {
+      margin: 6px 0 10px;
+      padding-left: 18px;
+      font-size: 13px;
+      color: #d9ddff;
+    }
+
+    .detail-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .detail-link-btn {
+      border-radius: 999px;
+      border: 1px solid rgba(200, 210, 255, 0.9);
+      padding: 5px 12px;
+      font-size: 11px;
+      font-family: var(--font-code);
+      color: #050814;
+      background: #fdfdff;
+      text-decoration: none;
+    }
+
+    .detail-link-btn:hover {
+      background: #e3e6ff;
+    }
+
+    @media (max-width: 880px) {
+      .detail-body {
+        grid-template-columns: 1fr;
+      }
+
+      .detail-hero {
+        height: 240px;
+      }
+    }
+
+    /* ===== ABOUT PAGE ===== */
+    #about-ui {
+      justify-content: flex-start;
+      align-items: center;
+      padding: 60px 0 40px;
+      z-index: 45;
+    }
+
+    .about-shell {
+      width: 100%;
+      max-width: 1040px;
+      padding: 0 24px 40px;
+      max-height: 100%;
+      overflow-y: auto;
+    }
+
+    .about-header h1 {
+      margin: 0;
+      font-size: 26px;
+      line-height: 1.4;
+    }
+
+    .about-header p {
+      margin: 10px 0 0;
+      font-size: 13px;
+      line-height: 1.7;
+      color: rgba(225, 230, 255, 0.8);
+    }
+
+    .about-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr);
+      gap: 28px;
+      margin-top: 24px;
+    }
+
+    .about-section-title {
+      font-size: 13px;
+      font-family: var(--font-code);
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(180, 195, 255, 0.9);
+      margin-bottom: 6px;
+    }
+
+    .about-body p,
+    .about-body ul {
+      font-size: 13px;
+      line-height: 1.7;
+      color: #e7e9ff;
+      margin: 4px 0 10px;
+    }
+
+    .about-body ul {
+      padding-left: 18px;
+    }
+
+    @media (max-width: 880px) {
+      .about-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* ===== ARCHIVE PAGE ===== */
+    #archive-ui {
+      justify-content: flex-start;
+      align-items: center;
+      padding: 60px 0 40px;
+      z-index: 45;
+    }
+
+    .archive-shell {
+      width: 100%;
+      max-width: 1040px;
+      padding: 0 24px 40px;
+      max-height: 100%;
+      overflow-y: auto;
+      font-family: var(--font-code);
+    }
+
+    .archive-header h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.14em;
+    }
+
+    .archive-header p {
+      margin: 8px 0 0;
+      font-size: 12px;
+      color: rgba(220, 230, 255, 0.8);
+    }
+
+    .archive-console {
+      margin-top: 20px;
+      background: radial-gradient(circle at 0% 0%, rgba(110, 193, 255, 0.25), transparent 55%),
+        radial-gradient(circle at 100% 100%, rgba(255, 110, 169, 0.25), transparent 55%),
+        rgba(3, 6, 20, 0.96);
+      border-radius: 18px;
+      border: 1px solid rgba(160, 185, 255, 0.8);
+      padding: 14px 16px;
+      min-height: 260px;
+      max-height: 420px;
+      overflow-y: auto;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85);
+      font-size: 12px;
+      line-height: 1.6;
+      color: #dfe8ff;
+    }
+
+    .archive-line {
+      white-space: pre-wrap;
+      margin-bottom: 4px;
+    }
+
+    .archive-line-prefix {
+      color: rgba(130, 200, 255, 0.95);
+    }
+
+    .archive-controls {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: rgba(210, 220, 245, 0.85);
+    }
+
+    #archiveRoll {
+      border-radius: 999px;
+      border: 1px solid rgba(190, 210, 255, 0.9);
+      background: rgba(10, 14, 30, 0.95);
+      color: #e5ecff;
+      font-size: 11px;
+      padding: 6px 14px;
+      cursor: pointer;
+      font-family: var(--font-code);
+    }
+
+    #archiveRoll:hover {
+      background: rgba(35, 45, 75, 0.95);
+    }
+
+    @media (max-width: 768px) {
+      .archive-controls {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="fluid-layer">
+    <canvas id="fluidCanvas"></canvas>
+  </div>
+
+  <div id="scroll-progress"></div>
+
+  <div id="home-text">
+    WORKS 또는 ABOUT 위에서 마우스 휠을 굴리면 다음 화면으로 전환됩니다.
+  </div>
+  <div id="sub-text">
+    카테고리를 선택하고, 각 모드에서 인터랙션을 탐험해 보세요.
+  </div>
+
+  <button id="btnHome">← HOME</button>
+
+  <!-- HOME / SUB 메뉴용 클릭 레이어 -->
+  <div id="click-layer" class="ui-layer visible" style="z-index: 20;"></div>
+
+  <!-- Syncing UI -->
+  <div id="transition-ui" class="ui-layer hidden">
+    <div>
+      <h2>Syncing system...</h2>
+      <div id="countdown">1.00s</div>
+    </div>
+  </div>
+
+  <!-- CONTENTS -->
+  <div id="contents-ui" class="ui-layer hidden">
+    <div class="contents-shell">
+      <div class="contents-header">
+        <div class="contents-header-title">
+          <h1>CONTENTS</h1>
+          <span>스크롤로 아크를 돌리고, 카드를 클릭해 포트폴리오 상세 페이지로 이동</span>
+        </div>
+      </div>
+
+      <div id="poster-rail"></div>
+
+      <div class="contents-hint">
+        마우스 <span>휠</span>로 회전 · 가운데 위쪽으로 올라오는 카드가 현재 포커스입니다.
+      </div>
+    </div>
+  </div>
+
+  <!-- UX/UI -->
+  <div id="uxui-game-ui" class="ui-layer hidden">
+    <div class="uxui-shell">
+      <div class="uxui-header">
+        <div class="uxui-header-left">
+          <h1>DATA-DRIVEN UX / UI</h1>
+          <span>방향키로 맵을 돌아다니며 두 개의 프로젝트 노드를 탐색해 보세요.</span>
+        </div>
+        <button class="uxui-btn-back" id="uxuiBackToSub">← BACK</button>
+      </div>
+
+      <canvas id="uxuiGameCanvas" width="960" height="520"></canvas>
+
+      <div id="uxuiInfoPanel">
+        <div>
+          <h2>프로젝트 노드에 커서를 가져가 보세요 🎈</h2>
+          <p>다크 맵 속 하늘색·핑크 노드는 각각 하나의 UX/UI 작업입니다.</p>
+          <p class="uxui-sub" style="margin-top: 8px">
+            방향키(← ↑ → ↓)로 커서를 움직이고, 노드 위에서 <b>Enter</b>를 누르면 상세 페이지로 이동합니다.
+          </p>
+        </div>
+        <div>
+          <p class="uxui-sub">
+            나중에는 여기에서 프로토타입 링크, 사용자 여정, 리서치 노트를 연결해서
+            인터랙티브 케이스 스터디로 확장할 수 있습니다.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GRAPHIC / PRODUCT -->
+  <div id="graphic-ui" class="ui-layer hidden">
+    <div class="graphic-shell">
+      <div class="graphic-header">
+        <div class="graphic-header-title">
+          <h1>GRAPHIC / PRODUCT</h1>
+          <span>그래픽·전시 작업들을 작은 미술관처럼 둘러볼 수 있습니다.</span>
+        </div>
+      </div>
+
+      <div class="graphic-grid" id="graphicGrid"></div>
+    </div>
+  </div>
+
+  <!-- ABOUT -->
+  <div id="about-ui" class="ui-layer hidden">
+    <div class="about-shell">
+      <div class="about-header">
+        <h1>재미와 자유를 연출로 번역하는,<br />콘텐츠 통역사 김윤건입니다.</h1>
+        <p>
+          저는 화면 구성과 영화적 연출을 기반으로 넘치는 아이디어를 시각적 구조로 풀어내는 작업을 합니다. 화면 구성에 대한
+          이해를 바탕으로 스토리보드를 직접 구성하며 장면의 흐름과 리듬을 설계하고, 결과물은 후가공을 통해 완벽에 가깝게
+          다듬습니다.<br /><br />
+          영상 프로젝트와 소모임 운영 경험을 바탕으로 협업 환경에서의 제작 과정에도 익숙합니다. 정해진 방식에 머무르지
+          않고 여러 접근으로 문제를 해결하는 태도를 중요하게 생각합니다. 미래 기술의 산물인 AI를 기존의 가치인 장인 정신으로
+          활용하는 것이 저의 모토입니다.
+        </p>
+      </div>
+
+      <div class="about-body">
+        <div>
+          <div class="about-section-title">PROFILE</div>
+          <p><b>이름</b> 김윤건</p>
+          <p><b>생년월일</b> 2005.05.01</p>
+          <p><b>연락처</b> 010 - 5688 - 0690</p>
+          <p><b>이메일</b> kyk069000@kookmin.ac.kr</p>
+          <p><b>MBTI</b> ENFP</p>
+
+          <div class="about-section-title" style="margin-top: 18px">학력사항</div>
+          <ul>
+            <li>2023 서귀포고등학교 졸업</li>
+            <li>2024 국민대학교 AI디자인학과 입학</li>
+          </ul>
+
+          <div class="about-section-title" style="margin-top: 18px">활동사항</div>
+          <ul>
+            <li>2024 AI디자인학과 1기 학생회 ‘올리’</li>
+            <li>2025 영상 소학회 ‘죽은 시인의 사회’ 부장</li>
+            <li>2025 PINK SLIME 전시 기획 및 참여</li>
+          </ul>
+        </div>
+        <div>
+          <div class="about-section-title">경험</div>
+          <ul>
+            <li>2025 졸업 영상 오프닝 필름 참여</li>
+          </ul>
+
+          <div class="about-section-title" style="margin-top: 18px">수상</div>
+          <ul>
+            <li>2024 대한민국 디자인 전람회 입선</li>
+            <li>2024 예비 창업 300 트랙 본상 수상</li>
+            <li>2025 A.INUS 광고 공모전 우수상</li>
+          </ul>
+
+          <div class="about-section-title" style="margin-top: 18px">보유역량</div>
+          <ul>
+            <li>화면 구성과 영화적 연출 기반의 스토리텔링</li>
+            <li>스토리보드·콘티 제작 및 장면 리듬 설계</li>
+            <li>AI·후반 작업을 활용한 톤 정리와 완성도 제어</li>
+            <li>소학회/학생회 경험을 통한 협업 및 진행 관리</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARCHIVE -->
+  <div id="archive-ui" class="ui-layer hidden">
+    <div class="archive-shell">
+      <div class="archive-header">
+        <h1>ARCHIVE / LOG</h1>
+        <p>실험, 실패, 메모 조각들을 랜덤하게 호출하는 작은 로그 콘솔입니다.</p>
+      </div>
+
+      <div class="archive-console" id="archiveConsole"></div>
+
+      <div class="archive-controls">
+        <button id="archiveRoll">ROLL RANDOM LOG</button>
+        <span>SPACE: 새로운 로그 · BACKSPACE: 전체 클리어</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- DETAIL -->
+  <div id="detail-ui" class="ui-layer hidden">
+    <div class="detail-shell">
+      <div class="detail-header">
+        <div class="detail-title-wrap">
+          <h1 id="detailTitle">PROJECT TITLE</h1>
+          <p id="detailSubtitle">Short description</p>
+          <div class="detail-meta" id="detailMeta"></div>
+        </div>
+        <button class="detail-btn-back" id="detailBackToPrev">← BACK</button>
+      </div>
+
+      <div class="detail-hero" id="detailHero">PROJECT VISUAL AREA</div>
+
+      <div class="detail-body" id="detailBody"></div>
+    </div>
+  </div>
+
+  <script>
+    /******************************************************************
+     * 1. 공통 상태 + 데이터
+     ******************************************************************/
+    // 상태: 0 HOME, 1 SUB MENU, 2 PARTICLE TRANS, 3 CONTENTS,
+    //       4 UXUI MAP, 5 DETAIL, 6 ABOUT, 7 GRAPHIC, 8 ARCHIVE
+    let currentState = 0;
+    let isTransitioning = false;
+    let scrollProgress = 0;
+    const scrollTarget = 100;
+    let currentHoveredItem = null;
+
+    const canvas = document.getElementById("fluidCanvas");
+    const ctx = canvas.getContext("2d");
+    let width, height;
+    let particles = [];
+    let time = 0;
+    const mouse = { x: -9999, y: -9999 };
+
+    const clickLayer = document.getElementById("click-layer");
+    const scrollBar = document.getElementById("scroll-progress");
+    const homeTextEl = document.getElementById("home-text");
+    const subTextEl = document.getElementById("sub-text");
+    const contentsUI = document.getElementById("contents-ui");
+    const uxuiGameUI = document.getElementById("uxui-game-ui");
+    const graphicUI = document.getElementById("graphic-ui");
+    const aboutUI = document.getElementById("about-ui");
+    const archiveUI = document.getElementById("archive-ui");
+    const detailUI = document.getElementById("detail-ui");
+    const btnHome = document.getElementById("btnHome");
+
+    const transitionUI = document.getElementById("transition-ui");
+    const countdownEl = document.getElementById("countdown");
+
+    const mainCategories = [
+      { id: "works", text: "WORKS", color: "#6EC1FF" },
+      { id: "about", text: "ABOUT", color: "#ffffff" },
+      { id: "archive", text: "ARCHIVE", color: "#FF6EA9" }
+    ];
+
+    const subCategories = [
+      { id: "contents", text: "CONTENTS", color: "#FF6EA9" },
+      { id: "uxui", text: "DATA-DRIVEN UX/UI", color: "#6EC1FF" },
+      { id: "graphic", text: "GRAPHIC / PRODUCT", color: "#FFBED8" }
+    ];
+
+    // CONTENTS 썸네일 + 상세 데이터
+    const contentsProjects = [
+      { code: "A1", name: "무리 (群れ)", tag: "시네마틱 트레일러", image: "images/contents/A1.jpg" },
+      { code: "A2", name: "AESTURA 365", tag: "브랜드 세계관", image: "images/contents/A2.jpg" },
+      { code: "B1", name: "그냥 해!", tag: "뮤직비디오", image: "images/contents/B1.jpg" },
+      { code: "B2", name: "옥수수와 나", tag: "텍스트 재해석", image: "images/contents/B2.jpg" },
+      { code: "C1", name: "DAMNMONKEE", tag: "실험 MV", image: "images/contents/C1.jpg" },
+      { code: "C2", name: "PINK SLIME", tag: "전시 그래픽", image: "images/contents/C2.jpg" }
+    ];
+
+    const contentsDetails = {
+      A1: {
+        title: "무리 (群れ)",
+        subtitle: "Sea Noir 세계관의 시네마틱 트레일러",
+        meta: ["2025.10.29–10.30", "Cinematic", "기획 · 연출 · 편집"],
+        heroImage: "images/contents/A1.jpg",
+        overview:
+          "바다 느와르 세계관을 기반으로, 고아 바다표범 범수와 보스 오르카의 관계를 중심으로 한 시네마틱 예고편입니다. 서로 다른 생존 방식과 욕망이 부딪히며, '무리'라는 단어가 가진 집단과 보호의 의미를 다시 묻습니다.",
+        role:
+          "전체 스토리라인과 인물 관계를 설계하고, 컷 구성·동선·카메라 무브를 기준으로 편집을 진행했습니다. AI로 생성한 컷들은 후보정과 합성을 통해 톤을 통일하고, 실제 촬영 영상처럼 연결감을 주는 데 집중했습니다.",
+        process: [
+          "세계관 키워드(바다 느와르 / 관계 / 생존)를 정리하고 무드보드를 제작",
+          "주요 인물 2인의 감정선 변화에 맞춰 3막 구조로 장면 분할",
+          "AI 이미지·영상 생성 → 후보정 → 컷 편집을 반복하며 리듬감 조정",
+          "사운드 디자인을 통해 물의 압력, 심해의 긴장감을 청각적으로 보강"
+        ],
+        outcome: [
+          "60초 내에 캐릭터, 세계관, 감정선을 동시에 전달하는 트레일러 완성",
+          "세계관을 확장해 시리즈 영상/굿즈로 이어갈 수 있는 기반 확보"
+        ],
+        tools: ["Premiere Pro", "After Effects", "Photoshop", "AI"],
+        links: {
+          demo: "#",
+          doc: "#"
+        }
+      },
+      A2: {
+        title: "AESTURA 365 Guardians",
+        subtitle: "민감 피부를 지키는 히어로 팀 브랜딩",
+        meta: ["2025.09.03–10.15", "Brand Campaign", "세계관 기획 · 콘셉트 디자인"],
+        heroImage: "images/contents/A2.jpg",
+        overview:
+          "AESTURA 365 라인의 효능을, '피부를 지키는 히어로 팀'이라는 내러티브로 풀어낸 캠페인입니다. 각 제품이 가진 기능을 캐릭터의 능력으로 치환하여, 브랜드와 사용자 사이의 정서적 연결을 만드는 것이 목표였습니다.",
+        role:
+          "365 가디언즈 캐릭터 기획과 세계관 설정, 컬러 시스템, 주요 비주얼 레이아웃을 담당했습니다. 브랜드의 기존 톤은 유지하되 하늘·클라우드 무드를 섞어, 무거운 질병 서사가 아닌 '일상 속 든든한 동료' 느낌을 구현했습니다.",
+        process: [
+          "제품별 핵심 효능과 타겟 페르소나를 매핑하여 캐릭터 아키타입 정의",
+          "캐릭터-제품-상황이 1:1:1로 대응되는 내러티브 구조 설계",
+          "캠페인 키 비주얼, 카드뉴스, SNS용 짧은 모션 그래픽 제작",
+          "히어로 팀 로고타입 및 기본 규칙을 문서화하여 확장성을 확보"
+        ],
+        outcome: [
+          "내부 프레젠테이션에서 '제품 설명' 대신 '히어로 소개'로 자연스럽게 기억됨",
+          "향후 시즌 캠페인, 굿즈, 웹 캠페인으로 확장 가능한 세계관 구조 완성"
+        ],
+        tools: ["Figma", "Photoshop", "After Effects", "AI/3D"],
+        links: { demo: "#", doc: "#" }
+      },
+      B1: {
+        title: "그냥 해!",
+        subtitle: "“생각만 하다 지친 우리”를 위한 밴드 뮤직비디오",
+        meta: ["2025.08.02–08.05", "Music Video", "뮤직비디오 기획 · 연출"],
+        heroImage: "images/contents/B1.jpg",
+        overview:
+          "계속 미루기만 하는 스스로에게, 말 대신 직접적으로 꽂히는 에너지를 주고 싶어서 만든 작업입니다. 밴드 사운드 기반의 곡과, 방 안/거리/연습실을 오가는 화면으로 “지금 그냥 해보자”라는 메시지를 만듭니다.",
+        role:
+          "곡의 구조를 기반으로 장면 리듬을 설계하고, 실사 인물과 밴드 연주 컷을 교차 편집했습니다. 로우한 방 분위기와 핸드헬드 카메라 무브를 사용해, 조금 거칠고 날것 같은 질감을 유지했습니다.",
+        process: [
+          "가사 키워드와 사운드 구조를 분석하여 장면 톤 & 색감 정의",
+          "실사 인물 일상 장면과 연주 장면을 플로우 차트로 정리",
+          "카메라 무브와 컷 체인지 포인트를 비트 단위로 매핑",
+          "타이포그래피와 그래픽 오버레이로 메시지를 한 번 더 강조"
+        ],
+        outcome: [
+          "“메시지를 듣는” 것보다 “밀려오는 기운”이 먼저 느껴지는 뮤직비디오 완성",
+          "짧은 러닝타임 안에 인물-공간-음악이 하나의 인상으로 남도록 구성"
+        ],
+        tools: ["Premiere Pro", "After Effects", "Photoshop"],
+        links: { demo: "#", doc: "#" }
+      },
+      B2: {
+        title: "옥수수와 나",
+        subtitle: "김영하 단편 첫 장면의 시네마틱 재구성",
+        meta: ["2025.10.14", "Experimental Film", "연출 · 편집"],
+        heroImage: "images/contents/B2.jpg",
+        overview:
+          "김영하의 단편 「옥수수와 나」 첫 장면을, '자신을 옥수수라고 믿는 남자'의 심리를 시네마틱하게 시각화한 작업입니다. 텍스트 속 건조한 문장을 이미지와 사운드로 다시 번역하는 과정에 집중했습니다.",
+        role:
+          "원문 텍스트를 분해해 심리 키워드를 추출하고, 불안/고립/자기 동일시라는 테마에 맞춰 컷 구성을 설계했습니다.",
+        process: [
+          "텍스트 분석 → 인물의 내적 독백을 중심으로 키워드 정리",
+          "시점(1인칭 vs 3인칭)을 자유롭게 오가며 콘티 제작",
+          "조명/색감/사운드를 “불안하지만 고요한 분위기”로 통일",
+          "편집 과정에서 실제 텍스트 일부를 그래픽으로 삽입해 원작과의 연결 유지"
+        ],
+        outcome: [
+          "문학 텍스트를 영상적으로 번역하는 개인적인 방법론 실험",
+          "향후 다른 단편/시 인용 작업의 프로토타입으로 활용 가능한 포맷 구축"
+        ],
+        tools: ["Premiere Pro", "After Effects", "Photoshop"],
+        links: { demo: "#", doc: "#" }
+      },
+      C1: {
+        title: "DAMNMONKEE",
+        subtitle: "Suno 기반 메탈 사운드 x 시각 실험 뮤직비디오",
+        meta: ["2025.10.07", "Experimental MV", "기획 · 편집"],
+        heroImage: "images/contents/C1.jpg",
+        overview:
+          "Suno로 생성한 메탈 사운드에, 강한 색채와 원숭이 이미지를 결합한 짧은 실험 뮤직비디오입니다. 의미보다는 감각, 서사보다는 에너지 자체에 집중한 작업입니다.",
+        role:
+          "텍스트 프롬프트부터 콘셉트 라인, 전체 비주얼 톤까지 직접 설계하고 편집했습니다.",
+        process: [
+          "사운드의 리듬·질감에 맞춘 비주얼 키워드 도출",
+          "AI 이미지/영상 생성 후, 합성·재가공으로 톤 통일",
+          "비트 포인트에 맞춰 반복/점층 구조의 편집 구성",
+          "마지막 10초에 모든 요소가 겹치는 클라이맥스 설계"
+        ],
+        outcome: [
+          "AI 사운드 + AI 비주얼을 “하나의 태도”로 묶는 편집 실험",
+          "추후 라이브 VJ, 무대 비주얼 등으로 확장 가능한 스타일 테스트"
+        ],
+        tools: ["Premiere Pro", "Photoshop", "AI(SUNO)"],
+        links: { demo: "#", doc: "#" }
+      },
+      C2: {
+        title: "PINK SLIME",
+        subtitle: "그래픽 연작과 전시 그래픽 실험",
+        meta: ["2024–2025", "Graphic / Exhibition", "포스터 · 전시 그래픽"],
+        heroImage: "images/contents/C2.jpg",
+        overview:
+          "말 일러스트 연작과 PINK SLIME 전시 그래픽을 통해, 색감과 질감, 공간 레이아웃을 실험한 작업입니다.",
+        role:
+          "메인 비주얼, 포스터 시리즈, 전시 안내 그래픽, 맵 레이아웃을 통합적으로 설계했습니다.",
+        process: [
+          "핵심 모티브(말, 슬라임)의 형태를 단순화해 다양한 포맷에 적용",
+          "포스터/전시 그래픽/디지털 배너에서 공통으로 사용할 그리드 정의",
+          "실제 전시 동선에 맞춰 안내 그래픽과 맵 구성",
+          "PINK SLIME 텍스처를 이용해 물리적인 점도감을 시각 언어로 번역"
+        ],
+        outcome: [
+          "그래픽 요소들이 공간, 오브젝트, 디지털 화면까지 확장되는 경험 설계",
+          "향후 브랜드 전시나 팝업 스토어 그래픽 작업에 응용 가능한 템플릿 확보"
+        ],
+        tools: ["Photoshop", "Illustrator"],
+        links: { demo: "#", doc: "#" }
+      }
+    };
+
+    // UX/UI 맵 노드 (2개로 정리)
+    const uxuiProjects = [
+      {
+        id: "bingsu-data",
+        x: 180,
+        y: 260,
+        width: 210,
+        height: 80,
+        title: "설빙 겨울 매출 빅데이터 분석",
+        year: "2024",
+        type: "Data · Strategy",
+        role: "데이터 분석 · 전략 설계",
+        summary:
+          "소셜 데이터와 트렌드 지표를 분석해, 빙수의 겨울철 언급량과 설빙 매출 하락 문제를 파악하고 신메뉴·신조어·기프티콘 프로모션 전략을 제안한 팀 프로젝트입니다.",
+        tech: ["SomeTrend", "Google Trends", "Excel", "Affinity Designer"],
+        duties: [
+          "설빙·빙수·기프티콘 등 핵심 키워드 수집 및 전처리",
+          "계절별 언급량 그래프, 감성 분석 차트 제작",
+          "얼죽아·떡붕어싸만코 사례 비교를 통한 인사이트 도출",
+          "겨울 한정 신메뉴·논쟁형 키워드·RT 이벤트 프로모션 제안 구조화"
+        ],
+        linkDemo: "#",
+        linkDetail: "#",
+        heroImage: "images/uxui/bingsu_data.jpg"
+      },
+      {
+        id: "dreureong",
+        x: 520,
+        y: 210,
+        width: 210,
+        height: 80,
+        title: "드르렁 대작전",
+        year: "2025",
+        type: "Mobile Service",
+        role: "UX 플로우 · 서비스 기획",
+        summary:
+          "어젯밤의 괴물, 오늘 밤의 친구라는 콘셉트로, 수면 방해 요인을 기록하고 괴물 캐릭터와 함께 잠 습관을 개선하는 모바일 서비스입니다. 발견–정의–개발–전달 프로세스로 설계했습니다.",
+        tech: ["Figma", "Prototyping", "Character Design"],
+        duties: [
+          "야간 불안·수면 방해 인사이트 도출을 위한 리서치 및 페르소나 정의",
+          "괴물 캐릭터를 중심으로 한 홈 화면 · 기록 · 결과 확인 플로우 설계",
+          "USER FLOW 다이어그램, 서비스 플로우 차트, 화면 구성을 포스터로 시각화",
+          "사용자가 결과를 친구에게 공유하며 놀이처럼 수면 관리를 지속하도록 구조 설계"
+        ],
+        linkDemo: "#",
+        linkDetail: "#",
+        heroImage: "images/uxui/dreureong.jpg"
+      }
+    ];
+
+    // GRAPHIC / PRODUCT
+    const graphicProjects = [
+      {
+        id: "pink-slime-ex",
+        title: "PINK SLIME 展",
+        role: "전시 그래픽 · 공간 연출",
+        year: "2025",
+        type: "Exhibition",
+        thumb: "images/contents/C2.jpg",
+        summary: "PINK SLIME 모티브를 공간과 그래픽 전반에 확장한 전시 그래픽 프로젝트.",
+        tools: ["Photoshop", "Illustrator"],
+        points: [
+          "전시 타이포그래피와 컬러 시스템 설계",
+          "동선에 맞춘 사인·맵 그래픽 제작",
+          "포스터 · 디지털 배너 등 외부 커뮤니케이션 적용"
+        ],
+        heroImage: "images/contents/C2.jpg"
+      },
+      {
+        id: "horse-series",
+        title: "Horse Graphic Series",
+        role: "일러스트 연작",
+        year: "2024",
+        type: "Graphic",
+        thumb: "images/contents/C2.jpg",
+        summary: "말 모티브를 다양한 조합으로 변주한 그래픽 일러스트 시리즈.",
+        tools: ["Photoshop", "Procreate"],
+        points: [
+          "한정된 모티브로 다양한 구성 실험",
+          "색감·질감을 통해 시리즈 톤 통일",
+          "포스터, 카드, 굿즈 적용을 염두에 둔 프레임 설계"
+        ],
+        heroImage: "images/contents/C2.jpg"
+      },
+      {
+        id: "poster-collection",
+        title: "Poster Collection",
+        role: "개인 포스터 스터디",
+        year: "2023–2025",
+        type: "Poster",
+        thumb: "images/contents/C1.jpg",
+        summary: "레이아웃, 타이포, 질감을 중심으로 한 개인 포스터 스터디 모음.",
+        tools: ["Photoshop", "Illustrator"],
+        points: [
+          "그리드 기반 레이아웃 실험",
+          "타이포그래피 중심 포스터 제작",
+          "텍스처 · 레이어 블렌딩 연구"
+        ],
+        heroImage: "images/contents/C1.jpg"
+      }
+    ];
+
+    // ARCHIVE 로그 텍스트
+    const archiveLogs = [
+      "[2023-09-18] 제주 파도 레퍼런스 촬영. 슬로 모션 테스트가 의외로 괜찮아서 향후 시네마틱에 쓸 수 있을 듯.",
+      "[2024-01-03] AI 프롬프트 37번만에 원하는 말 텍스처가 나왔다. '너무 말 같지 않은 말'이 핵심.",
+      "[2024-04-20] 3초짜리 전환 컷에 40분을 쓰다. 그래도 이 컷이 전체 리듬을 잡아준다.",
+      "[2024-06-02] 팀원과의 의견 충돌. 결국 둘 다 테스트해보고 숫자로 판단하자고 합의.",
+      "[2024-09-10] PINK SLIME 전시 맵 초안. 동선이 머리 속에서 정리되기 시작했다.",
+      "[2025-01-12] '그냥 해!' 첫 편집 버전. 너무 깔끔해서 일부러 러프함을 다시 추가했다.",
+      "[2025-03-08] 디자인 전람회 준비. 마감 전날 밤이 가장 집중이 잘 되는 건 문제이자 능력.",
+      "[2025-05-01] 생일. 앞으로 1년 동안은 '실패를 많이 만들어보자'고 마음먹음.",
+      "[2025-07-19] 모션 레퍼런스 스크랩 120개. 재밌는 건 대부분 예상 못한 실수에서 나옴.",
+      "[2025-09-27] 장면 전환에 파티클과 액체를 섞어보는 실험. 지금 이 포트폴리오의 전신."
+    ];
+
+    /******************************************************************
+     * 2. 파티클 시스템
+     ******************************************************************/
+    class Particle {
+      constructor() {
+        this.x = Math.random() * width;
+        this.y = Math.random() * height;
+        this.vx = (Math.random() - 0.5) * 2;
+        this.vy = (Math.random() - 0.5) * 2;
+        this.radius = Math.random() * 2.5 + 1.5;
+        this.color = "#ffffff";
+        this.targetX = this.x;
+        this.targetY = this.y;
+        this.active = false;
+        this.targetId = null;
+      }
+
+      update(time) {
+        let friction = 0.9;
+        let cohesion = 0.15;
+
+        if (currentState === 0 || currentState === 1) {
+          if (this.active) {
+            const noiseX = Math.sin(time * 0.005 + this.y * 0.1) * 0.5;
+            const noiseY = Math.cos(time * 0.003 + this.x * 0.1) * 0.5;
+            const dx = this.targetX + noiseX - this.x;
+            const dy = this.targetY + noiseY - this.y;
+            this.vx += dx * cohesion;
+            this.vy += dy * cohesion;
+          } else {
+            this.vx += (Math.random() - 0.5) * 0.1;
+            this.vy += (Math.random() - 0.5) * 0.1;
+            friction = 0.98;
+          }
+        } else if (currentState === 2) {
+          const cx = width / 2;
+          const cy = height / 2;
+          const dx = cx - this.x;
+          const dy = cy - this.y;
+          const angle = Math.atan2(dy, dx);
+          this.vx += Math.cos(angle + Math.PI / 2) * 5;
+          this.vy += Math.sin(angle + Math.PI / 2) * 5;
+          this.vx += dx * 0.01;
+          this.vy += dy * 0.01;
+          friction = 0.95;
+        } else {
+          this.vx += (Math.random() - 0.5) * 0.3;
+          this.vy += (Math.random() - 0.5) * 0.3;
+          friction = 0.98;
+        }
+
+        const dxm = this.x - mouse.x;
+        const dym = this.y - mouse.y;
+        const dist = Math.sqrt(dxm * dxm + dym * dym);
+        if (dist < 60) {
+          const f = (60 - dist) / 60;
+          const ang = Math.atan2(dym, dxm);
+          this.vx += Math.cos(ang) * f * 4;
+          this.vy += Math.sin(ang) * f * 4;
+        }
+
+        this.vx *= friction;
+        this.vy *= friction;
+        this.x += this.vx;
+        this.y += this.vy;
+
+        if (!this.active && currentState > 1) {
+          if (this.x < 0) this.x = width;
+          if (this.x > width) this.x = 0;
+          if (this.y < 0) this.y = height;
+          if (this.y > height) this.y = 0;
+        }
+      }
+
+      draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+      }
+    }
+
+    function generateTextPoints(text, x, y, fontSize, color, densityStep = 4, id = null) {
+      if (width <= 0 || height <= 0) return [];
+      const tempCanvas = document.createElement("canvas");
+      const tempCtx = tempCanvas.getContext("2d");
+      tempCanvas.width = width;
+      tempCanvas.height = height;
+
+      tempCtx.font = `900 ${fontSize}px "JetBrains Mono"`;
+      tempCtx.textAlign = "center";
+      tempCtx.textBaseline = "middle";
+      tempCtx.fillStyle = "#ffffff";
+      tempCtx.fillText(text, x, y);
+
+      const imageData = tempCtx.getImageData(0, 0, width, height).data;
+      const pts = [];
+
+      for (let i = 0; i < height; i += densityStep) {
+        for (let j = 0; j < width; j += densityStep) {
+          const idx = (i * width + j) * 4;
+          if (imageData[idx] > 128) {
+            pts.push({ x: j, y: i, color, id });
+          }
+        }
+      }
+      return pts;
+    }
+
+    function addClickArea(x, y, w, h, id, callback) {
+      const area = document.createElement("div");
+      area.className = "click-area";
+      area.style.left = x - w / 2 + "px";
+      area.style.top = y - h / 2 + "px";
+      area.style.width = w + "px";
+      area.style.height = h + "px";
+      area.onclick = callback;
+      area.onmouseenter = () => {
+        currentHoveredItem = id;
+      };
+      area.onmouseleave = () => {
+        currentHoveredItem = null;
+      };
+      clickLayer.appendChild(area);
+    }
+
+    function setupParticlesForState(state) {
+      if (width <= 0 || height <= 0) return;
+      let points = [];
+      clickLayer.innerHTML = "";
+      particles.forEach((p) => (p.active = false));
+
+      if (state === 0) {
+        // HOME
+        const t1 = "YOONGEON";
+        const t2 = "PORTFOLIO";
+        points = points.concat(generateTextPoints(t1, width * 0.5, height * 0.25, 80, "#A8FFF0", 4, "title"));
+        points = points.concat(generateTextPoints(t2, width * 0.5, height * 0.38, 80, "#ffffff", 4, "title"));
+
+        const spacing = width / 4;
+        mainCategories.forEach((cat, i) => {
+          const cx = spacing * (i + 1);
+          const cy = height * 0.7;
+          const pts = generateTextPoints(cat.text, cx, cy, 70, cat.color, 3, cat.id);
+          points = points.concat(pts);
+
+          addClickArea(cx, cy, 280, 110, cat.id, () => {
+            if (cat.id === "works") {
+              triggerScrollToSub();
+            } else if (cat.id === "about") {
+              triggerScrollToAbout();
+            } else if (cat.id === "archive") {
+              triggerScrollToArchive();
+            }
+          });
+        });
+      } else if (state === 1) {
+        // SUB MENU
+        subCategories.forEach((cat, i) => {
+          let x, y;
+          if (i === 0) {
+            x = width * 0.5;
+            y = height * 0.32;
+          } else if (i === 1) {
+            x = width * 0.28;
+            y = height * 0.65;
+          } else {
+            x = width * 0.72;
+            y = height * 0.65;
+          }
+
+          const pts = generateTextPoints(cat.text, x, y, 60, cat.color, 3, cat.id);
+          points = points.concat(pts);
+
+          addClickArea(x, y, 320, 110, cat.id, () => {
+            startTransitionFlow(cat.id);
+          });
+        });
+      }
+
+      if (particles.length < points.length) {
+        const diff = points.length - particles.length;
+        for (let i = 0; i < diff; i++) particles.push(new Particle());
+      }
+
+      points.sort(() => Math.random() - 0.5);
+      points.forEach((pt, i) => {
+        particles[i].active = true;
+        particles[i].targetX = pt.x;
+        particles[i].targetY = pt.y;
+        particles[i].color = pt.color;
+        particles[i].targetId = pt.id;
+      });
+    }
+
+    /******************************************************************
+     * 3. HOME / SUB / 전환 / HOME 버튼
+     ******************************************************************/
+    function setHomeVisible(flag) {
+      btnHome.style.display = flag ? "inline-flex" : "none";
+    }
+
+    function goHome() {
+      currentState = 0;
+      isTransitioning = false;
+      scrollProgress = 0;
+      scrollBar.style.width = "0%";
+
+      contentsUI.classList.add("hidden");
+      contentsUI.classList.remove("visible");
+      uxuiGameUI.classList.add("hidden");
+      uxuiGameUI.classList.remove("visible");
+      graphicUI.classList.add("hidden");
+      graphicUI.classList.remove("visible");
+      aboutUI.classList.add("hidden");
+      aboutUI.classList.remove("visible");
+      archiveUI.classList.add("hidden");
+      archiveUI.classList.remove("visible");
+      detailUI.classList.add("hidden");
+      detailUI.classList.remove("visible");
+      transitionUI.classList.add("hidden");
+      transitionUI.classList.remove("visible");
+
+      clickLayer.classList.remove("hidden");
+      clickLayer.classList.add("visible");
+
+      homeTextEl.style.display = "block";
+      subTextEl.style.display = "none";
+      setHomeVisible(false);
+      isUxuiGameActive = false;
+
+      setupParticlesForState(0);
+    }
+
+    btnHome.addEventListener("click", goHome);
+
+    function init() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width;
+      canvas.height = height;
+
+      if (width === 0 || height === 0) return;
+      particles = [];
+      for (let i = 0; i < 7000; i++) particles.push(new Particle());
+      setupParticlesForState(0);
+      setHomeVisible(false);
+    }
+
+    function changeState(newState) {
+      currentState = newState;
+      scrollProgress = 0;
+      scrollBar.style.width = "0%";
+
+      if (currentState === 1) {
+        setupParticlesForState(1);
+        homeTextEl.style.display = "none";
+        subTextEl.style.display = "block";
+        setHomeVisible(true);
+      }
+    }
+
+    // HOME에서 휠 → SUB, ABOUT
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        if (
+          currentState === 0 &&
+          !isTransitioning &&
+          (currentHoveredItem === "works" || currentHoveredItem === "about")
+        ) {
+          const direction = e.deltaY > 0 ? 1 : -1;
+          const amount = Math.abs(e.deltaY) * 0.1;
+          scrollProgress += amount * direction;
+          scrollProgress = Math.max(0, Math.min(scrollProgress, 100));
+          scrollBar.style.width = scrollProgress + "%";
+
+          if (scrollProgress >= scrollTarget) {
+            if (currentHoveredItem === "works") {
+              triggerScrollToSub();
+            } else if (currentHoveredItem === "about") {
+              triggerScrollToAbout();
+            }
+          }
+          e.preventDefault();
+        } else if (currentState === 0 && !isTransitioning) {
+          scrollProgress = Math.max(0, scrollProgress - 5);
+          scrollBar.style.width = "0%";
+        }
+      },
+      { passive: false }
+    );
+
+    function triggerScrollToSub() {
+      if (isTransitioning) return;
+      isTransitioning = true;
+      currentState = 2; // 파티클 전이
+      setTimeout(() => {
+        isTransitioning = false;
+        changeState(1);
+      }, 1000);
+    }
+
+    function triggerScrollToAbout() {
+      if (isTransitioning) return;
+      isTransitioning = true;
+      currentState = 2;
+      transitionUI.classList.remove("hidden");
+      transitionUI.classList.add("visible");
+      let t = 1.0;
+      const iv = setInterval(() => {
+        t -= 0.05;
+        countdownEl.textContent = t.toFixed(2) + "s";
+        if (t <= 0) {
+          clearInterval(iv);
+          transitionUI.classList.add("hidden");
+          transitionUI.classList.remove("visible");
+          showAboutUI();
+          isTransitioning = false;
+        }
+      }, 50);
+    }
+
+    function triggerScrollToArchive() {
+      if (isTransitioning) return;
+      isTransitioning = true;
+      currentState = 2;
+      transitionUI.classList.remove("hidden");
+      transitionUI.classList.add("visible");
+      let t = 1.0;
+      const iv = setInterval(() => {
+        t -= 0.05;
+        countdownEl.textContent = t.toFixed(2) + "s";
+        if (t <= 0) {
+          clearInterval(iv);
+          transitionUI.classList.add("hidden");
+          transitionUI.classList.remove("visible");
+          showArchiveUI();
+          isTransitioning = false;
+        }
+      }, 50);
+    }
+
+    function showAboutUI() {
+      currentState = 6;
+      clickLayer.classList.add("hidden");
+      clickLayer.classList.remove("visible");
+      aboutUI.classList.remove("hidden");
+      aboutUI.classList.add("visible");
+      homeTextEl.style.display = "none";
+      subTextEl.style.display = "none";
+      setHomeVisible(true);
+      isUxuiGameActive = false;
+    }
+
+    let currentCategory = null;
+
+    function startTransitionFlow(categoryId) {
+      currentCategory = categoryId;
+      currentState = 2;
+      clickLayer.classList.add("hidden");
+      clickLayer.classList.remove("visible");
+
+      transitionUI.classList.remove("hidden");
+      transitionUI.classList.add("visible");
+
+      let t = 1.0;
+      const iv = setInterval(() => {
+        t -= 0.05;
+        countdownEl.textContent = t.toFixed(2) + "s";
+        if (t <= 0) {
+          clearInterval(iv);
+          transitionUI.classList.add("hidden");
+          transitionUI.classList.remove("visible");
+          if (categoryId === "contents") showContentsUI();
+          else if (categoryId === "uxui") showUxuiGameUI();
+          else if (categoryId === "graphic") showGraphicUI();
+        }
+      }, 50);
+    }
+
+    /******************************************************************
+     * 4. CONTENTS 캐러셀 + 상세 페이지
+     ******************************************************************/
+    const posterRail = document.getElementById("poster-rail");
+    let carouselOffset = 0;
+    let currentDetailProject = null;
+    let detailSource = null; // 'contents', 'uxui', 'graphic'
+
+    function showContentsUI() {
+      currentState = 3;
+      contentsUI.classList.remove("hidden");
+      contentsUI.classList.add("visible");
+      setHomeVisible(true);
+      setupContentsPosters();
+      updatePosterPositions();
+    }
+
+    function setupContentsPosters() {
+      posterRail.innerHTML = "";
+      contentsProjects.forEach((p, index) => {
+        const div = document.createElement("div");
+        div.className = "poster-item";
+        div.dataset.index = index;
+        div.dataset.code = p.code;
+
+        const thumbInner = p.image
+          ? `<img src="${p.image}" alt="${p.name} 썸네일" onerror="this.style.display='none';" />`
+          : "";
+
+        div.innerHTML = `
+          <div class="poster-thumb">
+            ${thumbInner}
+            <div class="poster-meta">
+              <div class="poster-code">${p.code}</div>
+              <div class="poster-name">${p.name}</div>
+              <div class="poster-tagline">${p.tag}</div>
+            </div>
+          </div>
+        `;
+
+        div.addEventListener("click", () => {
+          openContentsDetail(p);
+        });
+        posterRail.appendChild(div);
+      });
+    }
+
+    function updatePosterPositions() {
+      const items = posterRail.querySelectorAll(".poster-item");
+      const n = items.length;
+      if (!n) return;
+
+      const rect = posterRail.getBoundingClientRect();
+      const centerX = rect.width / 2;
+      const centerY = rect.height * 1.45;
+      const radius = Math.min(rect.width * 0.45, 320);
+      const spread = Math.PI * 0.9;
+      const angleStep = spread / Math.max(1, n - 1);
+      const baseAngle = -Math.PI / 2 - spread / 2;
+
+      items.forEach((el, i) => {
+        const logicalIndex = i - carouselOffset;
+        const angle = baseAngle + logicalIndex * angleStep;
+
+        const x = centerX + Math.cos(angle) * radius;
+        const y = centerY + Math.sin(angle) * radius;
+
+        const midAngle = -Math.PI / 2;
+        const diff = Math.abs(Math.atan2(Math.sin(angle - midAngle), Math.cos(angle - midAngle)));
+        const t = Math.max(0, 1 - diff / (spread / 2));
+
+        const scale = 0.8 + 0.4 * t;
+        const opacity = 0.25 + 0.75 * t;
+        const tilt = (angle - midAngle) * 0.4;
+
+        el.style.transform = `translate(-50%, -50%) translate(${x - rect.left}px, ${
+          y - rect.top
+        }px) rotate(${tilt}rad) scale(${scale})`;
+        el.style.opacity = opacity;
+        el.style.zIndex = 10 + Math.round(t * 20);
+      });
+    }
+
+    contentsUI.addEventListener(
+      "wheel",
+      (e) => {
+        if (currentState !== 3) return;
+        carouselOffset += e.deltaY * 0.002;
+        updatePosterPositions();
+        e.preventDefault();
+      },
+      { passive: false }
+    );
+
+    const detailTitleEl = document.getElementById("detailTitle");
+    const detailSubtitleEl = document.getElementById("detailSubtitle");
+    const detailMetaEl = document.getElementById("detailMeta");
+    const detailHeroEl = document.getElementById("detailHero");
+    const detailBodyEl = document.getElementById("detailBody");
+    const detailBackBtn = document.getElementById("detailBackToPrev");
+
+    function openContentsDetail(project) {
+      const data = contentsDetails[project.code];
+      if (!data) {
+        alert("이 프로젝트의 상세 데이터가 아직 정의되지 않았어요. contentsDetails에서 추가해 주세요!");
+        return;
+      }
+
+      currentDetailProject = project;
+      detailSource = "contents";
+      currentState = 5;
+      setHomeVisible(true);
+
+      contentsUI.classList.add("hidden");
+      contentsUI.classList.remove("visible");
+      detailUI.classList.remove("hidden");
+      detailUI.classList.add("visible");
+
+      detailTitleEl.textContent = data.title;
+      detailSubtitleEl.textContent = data.subtitle;
+      detailMetaEl.innerHTML = "";
+      data.meta.forEach((m) => {
+        const span = document.createElement("span");
+        span.className = "detail-pill";
+        span.textContent = m;
+        detailMetaEl.appendChild(span);
+      });
+
+      if (data.heroImage) {
+        detailHeroEl.innerHTML = `<img src="${data.heroImage}" alt="${data.title} hero" onerror="this.style.display='none';" />`;
+      } else {
+        detailHeroEl.textContent = data.title.toUpperCase();
+      }
+
+      detailBodyEl.innerHTML = `
+        <div>
+          <div class="detail-section-title">OVERVIEW</div>
+          <p>${data.overview}</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">MY ROLE</div>
+          <p>${data.role}</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">PROCESS</div>
+          <ul>
+            ${data.process.map((step) => `<li>${step}</li>`).join("")}
+          </ul>
+        </div>
+        <div>
+          <div class="detail-section-title">OUTCOME</div>
+          <ul>
+            ${data.outcome.map((o) => `<li>${o}</li>`).join("")}
+          </ul>
+
+          <div class="detail-section-title" style="margin-top:16px;">TOOLS</div>
+          <p>${data.tools.join(" · ")}</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">LINKS</div>
+          <div class="detail-links">
+            ${
+              data.links.demo
+                ? `<a class="detail-link-btn" href="${data.links.demo}" target="_blank">Demo / Video ↗</a>`
+                : ""
+            }
+            ${
+              data.links.doc
+                ? `<a class="detail-link-btn" href="${data.links.doc}" target="_blank">Case Study / Notion ↗</a>`
+                : ""
+            }
+            ${
+              !data.links.demo && !data.links.doc
+                ? `<span style="font-size:12px;color:#a7b0dd;">※ 나중에 영상 / 노션 링크를 연결해 주세요.</span>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    /******************************************************************
+     * 5. UX/UI 맵 + 입자 커서 + 상세
+     ******************************************************************/
+    const uxuiBackBtn = document.getElementById("uxuiBackToSub");
+    const uxuiCanvas = document.getElementById("uxuiGameCanvas");
+    const uxuiCtx = uxuiCanvas.getContext("2d");
+    const uxuiInfoPanelEl = document.getElementById("uxuiInfoPanel");
+
+    let uxuiPlayer = { x: 80, y: uxuiCanvas.height - 80, width: 26, height: 26, speed: 3.3 };
+    let uxuiKeys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+    let uxuiActiveProject = null;
+    let isUxuiGameActive = false;
+
+    // 플레이어를 구성하는 작은 파티클들 (홈 파티클 느낌)
+    const uxuiPlayerParticles = [];
+    const UXUI_PLAYER_PARTICLE_COUNT = 40;
+    for (let i = 0; i < UXUI_PLAYER_PARTICLE_COUNT; i++) {
+      uxuiPlayerParticles.push({
+        x: uxuiPlayer.x,
+        y: uxuiPlayer.y,
+        vx: 0,
+        vy: 0
+      });
+    }
+
+    function showUxuiGameUI() {
+      currentState = 4;
+      uxuiGameUI.classList.remove("hidden");
+      uxuiGameUI.classList.add("visible");
+      setHomeVisible(true);
+      isUxuiGameActive = true;
+      uxuiPlayer.x = 80;
+      uxuiPlayer.y = uxuiCanvas.height - 80;
+      uxuiActiveProject = null;
+      updateUxuiInfoPanel(null);
+    }
+
+    uxuiBackBtn.addEventListener("click", () => {
+      isUxuiGameActive = false;
+      uxuiGameUI.classList.add("hidden");
+      uxuiGameUI.classList.remove("visible");
+      clickLayer.classList.remove("hidden");
+      clickLayer.classList.add("visible");
+      subTextEl.style.display = "block";
+      currentState = 1;
+      setupParticlesForState(1);
+      scrollProgress = 0;
+      scrollBar.style.width = "0%";
+      setHomeVisible(true);
+    });
+
+    function uxuiIsColliding(a, b) {
+      return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+    }
+
+    function updateUxuiPlayer() {
+      let dx = 0,
+        dy = 0;
+      if (uxuiKeys.ArrowUp) dy -= uxuiPlayer.speed;
+      if (uxuiKeys.ArrowDown) dy += uxuiPlayer.speed;
+      if (uxuiKeys.ArrowLeft) dx -= uxuiPlayer.speed;
+      if (uxuiKeys.ArrowRight) dx += uxuiPlayer.speed;
+
+      uxuiPlayer.x += dx;
+      uxuiPlayer.y += dy;
+
+      if (uxuiPlayer.x < 0) uxuiPlayer.x = 0;
+      if (uxuiPlayer.y < 0) uxuiPlayer.y = 0;
+      if (uxuiPlayer.x + uxuiPlayer.width > uxuiCanvas.width) uxuiPlayer.x = uxuiCanvas.width - uxuiPlayer.width;
+      if (uxuiPlayer.y + uxuiPlayer.height > uxuiCanvas.height)
+        uxuiPlayer.y = uxuiCanvas.height - uxuiPlayer.height;
+
+      let found = null;
+      for (const p of uxuiProjects) {
+        if (uxuiIsColliding(uxuiPlayer, p)) {
+          found = p;
+          break;
+        }
+      }
+
+      if (
+        (found && !uxuiActiveProject) ||
+        (found && uxuiActiveProject && found.id !== uxuiActiveProject.id) ||
+        (!found && uxuiActiveProject)
+      ) {
+        uxuiActiveProject = found;
+        updateUxuiInfoPanel(uxuiActiveProject);
+      }
+
+      // 플레이어 파티클 업데이트 (액체처럼 몰려다니는 느낌)
+      const centerX = uxuiPlayer.x + uxuiPlayer.width / 2;
+      const centerY = uxuiPlayer.y + uxuiPlayer.height / 2;
+      uxuiPlayerParticles.forEach((p, idx) => {
+        const angleOffset = (idx / UXUI_PLAYER_PARTICLE_COUNT) * Math.PI * 2;
+        const timeOffset = time * 0.08;
+        const targetRadius = 10 + 6 * Math.sin(time * 0.03 + angleOffset * 2.0);
+        const targetX = centerX + Math.cos(angleOffset + timeOffset * 0.03) * targetRadius;
+        const targetY = centerY + Math.sin(angleOffset + timeOffset * 0.03) * targetRadius;
+        const k = 0.2;
+        p.vx += (targetX - p.x) * k;
+        p.vy += (targetY - p.y) * k;
+        p.vx *= 0.65;
+        p.vy *= 0.65;
+        p.x += p.vx;
+        p.y += p.vy;
+      });
+    }
+
+    function drawUxuiBackground() {
+      const gridSize = 40;
+      uxuiCtx.save();
+      uxuiCtx.lineWidth = 1;
+      uxuiCtx.strokeStyle = "rgba(90, 120, 190, 0.4)";
+      for (let x = 0; x < uxuiCanvas.width; x += gridSize) {
+        uxuiCtx.beginPath();
+        uxuiCtx.moveTo(x, 0);
+        uxuiCtx.lineTo(x, uxuiCanvas.height);
+        uxuiCtx.stroke();
+      }
+      for (let y = 0; y < uxuiCanvas.height; y += gridSize) {
+        uxuiCtx.beginPath();
+        uxuiCtx.moveTo(0, y);
+        uxuiCtx.lineTo(uxuiCanvas.width, y);
+        uxuiCtx.stroke();
+      }
+      uxuiCtx.restore();
+    }
+
+    function drawUxuiConnections() {
+      uxuiCtx.save();
+      uxuiCtx.lineWidth = 1.4;
+      uxuiCtx.strokeStyle = "rgba(255,110,169,0.45)";
+      uxuiProjects.forEach((p, i) => {
+        const next = uxuiProjects[(i + 1) % uxuiProjects.length];
+        const x1 = p.x + p.width / 2;
+        const y1 = p.y + p.height / 2;
+        const x2 = next.x + next.width / 2;
+        const y2 = next.y + next.height / 2;
+        uxuiCtx.beginPath();
+        uxuiCtx.moveTo(x1, y1);
+        uxuiCtx.lineTo(x2, y2);
+        uxuiCtx.stroke();
+      });
+      uxuiCtx.restore();
+    }
+
+    function drawUxuiProjects() {
+      uxuiCtx.save();
+      uxuiCtx.font = "12px system-ui";
+      uxuiCtx.textBaseline = "middle";
+
+      uxuiProjects.forEach((p) => {
+        const isActive = uxuiActiveProject && p.id === uxuiActiveProject.id;
+        const radius = 16;
+
+        uxuiCtx.beginPath();
+        if (uxuiCtx.roundRect) {
+          uxuiCtx.roundRect(p.x, p.y, p.width, p.height, radius);
+        } else {
+          uxuiCtx.rect(p.x, p.y, p.width, p.height);
+        }
+
+        const grad = uxuiCtx.createLinearGradient(p.x, p.y, p.x + p.width, p.y + p.height);
+        if (isActive) {
+          grad.addColorStop(0, "rgba(135, 206, 250, 0.95)");
+          grad.addColorStop(1, "rgba(255, 192, 203, 0.95)");
+        } else {
+          grad.addColorStop(0, "rgba(30,40,80,0.95)");
+          grad.addColorStop(1, "rgba(80, 40, 110, 0.95)");
+        }
+        uxuiCtx.fillStyle = grad;
+        uxuiCtx.fill();
+
+        uxuiCtx.lineWidth = isActive ? 2 : 1;
+        uxuiCtx.strokeStyle = isActive ? "rgba(255,110,169,0.9)" : "rgba(130,150,220,0.9)";
+        uxuiCtx.stroke();
+
+        uxuiCtx.fillStyle = "#dfe6ff";
+        uxuiCtx.textAlign = "center";
+        const label = p.title.length > 14 ? p.title.slice(0, 13) + "…" : p.title;
+        uxuiCtx.fillText(label, p.x + p.width / 2, p.y + p.height / 2);
+      });
+
+      uxuiCtx.restore();
+    }
+
+    function drawUxuiPlayer() {
+      uxuiCtx.save();
+      uxuiCtx.globalAlpha = 1;
+      uxuiPlayerParticles.forEach((p) => {
+        const gradient = uxuiCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 7);
+        gradient.addColorStop(0, "rgba(110,193,255,0.9)");
+        gradient.addColorStop(0.5, "rgba(255,110,169,0.7)");
+        gradient.addColorStop(1, "rgba(5,8,20,0.0)");
+        uxuiCtx.fillStyle = gradient;
+        uxuiCtx.beginPath();
+        uxuiCtx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+        uxuiCtx.fill();
+      });
+      uxuiCtx.restore();
+    }
+
+    function updateUxuiInfoPanel(project) {
+      if (!project) {
+        uxuiInfoPanelEl.innerHTML = `
+          <div>
+            <h2>프로젝트 노드에 커서를 가져가 보세요 🎈</h2>
+            <p>다크 맵 속 하늘색·핑크 노드는 각각 하나의 UX/UI 작업입니다.</p>
+            <p class="uxui-sub" style="margin-top:8px;">
+              방향키(← ↑ → ↓)로 커서를 움직이고, 노드 위에서 <b>Enter</b>를 누르면 상세 페이지로 이동합니다.
+            </p>
+          </div>
+          <div>
+            <p class="uxui-sub">
+              나중에는 여기에서 프로토타입 링크, 사용자 여정, 리서치 노트를 연결해서
+              인터랙티브 케이스 스터디로 확장할 수 있습니다.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      const techBadges = project.tech.map((t) => `<span class="uxui-badge">${t}</span>`).join("");
+      const dutiesList = project.duties.map((d) => `<li>${d}</li>`).join("");
+
+      uxuiInfoPanelEl.innerHTML = `
+        <div>
+          <h2>${project.title}</h2>
+          <div class="uxui-badge-row">
+            <span class="uxui-badge">${project.year}</span>
+            <span class="uxui-badge">${project.type}</span>
+            <span class="uxui-badge">${project.role}</span>
+          </div>
+          <p>${project.summary}</p>
+        </div>
+        <div>
+          <p><b>사용 도구</b></p>
+          <div class="uxui-badge-row">${techBadges}</div>
+          <p><b>내가 한 일</b></p>
+          <ul>${dutiesList}</ul>
+          <p style="margin-top:6px;">
+            ${
+              project.linkDemo !== "#"
+                ? `<a href="${project.linkDemo}" target="_blank">Prototype 보기 ↗</a>`
+                : ""
+            }
+            ${
+              project.linkDetail !== "#"
+                ? ` · <a href="${project.linkDetail}" target="_blank">상세 문서 ↗</a>`
+                : ""
+            }
+            ${
+              project.linkDemo === "#" && project.linkDetail === "#"
+                ? `<span class="uxui-sub">※ 나중에 피그마/노션 링크를 연결해 주세요.</span>`
+                : ""
+            }
+          </p>
+        </div>
+      `;
+    }
+
+    function openUxuiDetail(project) {
+      currentDetailProject = project;
+      detailSource = "uxui";
+      currentState = 5;
+      setHomeVisible(true);
+
+      isUxuiGameActive = false;
+      uxuiGameUI.classList.add("hidden");
+      uxuiGameUI.classList.remove("visible");
+      detailUI.classList.remove("hidden");
+      detailUI.classList.add("visible");
+
+      detailTitleEl.textContent = project.title;
+      detailSubtitleEl.textContent = project.summary;
+      detailMetaEl.innerHTML = "";
+      [project.year, project.type, project.role].forEach((m) => {
+        const span = document.createElement("span");
+        span.className = "detail-pill";
+        span.textContent = m;
+        detailMetaEl.appendChild(span);
+      });
+
+      if (project.heroImage) {
+        detailHeroEl.innerHTML = `<img src="${project.heroImage}" alt="${project.title} hero" onerror="this.style.display='none';" />`;
+      } else {
+        detailHeroEl.textContent = project.title.toUpperCase();
+      }
+
+      const dutiesList = project.duties.map((d) => `<li>${d}</li>`).join("");
+      const techList = project.tech.join(" · ");
+
+      detailBodyEl.innerHTML = `
+        <div>
+          <div class="detail-section-title">OVERVIEW</div>
+          <p>${project.summary}</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">MY ROLE</div>
+          <p>${project.role}</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">PROCESS</div>
+          <ul>${dutiesList}</ul>
+        </div>
+        <div>
+          <div class="detail-section-title">OUTCOME</div>
+          <p>실제 프로젝트 결과(지표, 인사이트 등)를 이 영역에 추가할 수 있습니다.</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">TOOLS</div>
+          <p>${techList}</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">LINKS</div>
+          <div class="detail-links">
+            ${
+              project.linkDemo !== "#"
+                ? `<a class="detail-link-btn" href="${project.linkDemo}" target="_blank">Prototype / Demo ↗</a>`
+                : ""
+            }
+            ${
+              project.linkDetail !== "#"
+                ? `<a class="detail-link-btn" href="${project.linkDetail}" target="_blank">Case Study / Notion ↗</a>`
+                : ""
+            }
+            ${
+              project.linkDemo === "#" && project.linkDetail === "#"
+                ? `<span style="font-size:12px;color:#a7b0dd;">※ 나중에 피그마 / 노션 링크를 연결해 주세요.</span>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    /******************************************************************
+     * 6. GRAPHIC / PRODUCT 뷰 + 상세
+     ******************************************************************/
+    const graphicGrid = document.getElementById("graphicGrid");
+
+    function showGraphicUI() {
+      currentState = 7;
+      graphicUI.classList.remove("hidden");
+      graphicUI.classList.add("visible");
+      setHomeVisible(true);
+      graphicGrid.innerHTML = "";
+
+      graphicProjects.forEach((g) => {
+        const item = document.createElement("div");
+        item.className = "graphic-item";
+        item.innerHTML = `
+          <div class="graphic-item-inner">
+            ${
+              g.thumb
+                ? `<img src="${g.thumb}" alt="${g.title}" onerror="this.style.display='none';" />`
+                : ""
+            }
+          </div>
+          <div class="graphic-item-label">${g.title}</div>
+        `;
+        item.addEventListener("click", () => {
+          openGraphicDetail(g);
+        });
+        graphicGrid.appendChild(item);
+      });
+    }
+
+    function openGraphicDetail(project) {
+      currentDetailProject = project;
+      detailSource = "graphic";
+      currentState = 5;
+      setHomeVisible(true);
+
+      graphicUI.classList.add("hidden");
+      graphicUI.classList.remove("visible");
+      detailUI.classList.remove("hidden");
+      detailUI.classList.add("visible");
+
+      detailTitleEl.textContent = project.title;
+      detailSubtitleEl.textContent = project.summary;
+      detailMetaEl.innerHTML = "";
+      [project.year, project.type, project.role].forEach((m) => {
+        const span = document.createElement("span");
+        span.className = "detail-pill";
+        span.textContent = m;
+        detailMetaEl.appendChild(span);
+      });
+
+      if (project.heroImage) {
+        detailHeroEl.innerHTML = `<img src="${project.heroImage}" alt="${project.title} hero" onerror="this.style.display='none';" />`;
+      } else {
+        detailHeroEl.textContent = project.title.toUpperCase();
+      }
+
+      detailBodyEl.innerHTML = `
+        <div>
+          <div class="detail-section-title">OVERVIEW</div>
+          <p>${project.summary}</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">MY ROLE</div>
+          <p>${project.role}</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">PROCESS / NOTES</div>
+          <ul>
+            ${project.points.map((d) => `<li>${d}</li>`).join("")}
+          </ul>
+        </div>
+        <div>
+          <div class="detail-section-title">TOOLS</div>
+          <p>${project.tools.join(" · ")}</p>
+
+          <div class="detail-section-title" style="margin-top:16px;">EXHIBITION / USE CASE</div>
+          <p>전시 사진, 실제 적용 사례 등을 이 영역에 추가하여 완성도 있는 그래픽 케이스 스터디로 확장할 수 있습니다.</p>
+        </div>
+      `;
+    }
+
+    /******************************************************************
+     * 7. ARCHIVE 인터랙션
+     ******************************************************************/
+    const archiveConsole = document.getElementById("archiveConsole");
+    const archiveRollBtn = document.getElementById("archiveRoll");
+
+    function showArchiveUI() {
+      currentState = 8;
+      clickLayer.classList.add("hidden");
+      clickLayer.classList.remove("visible");
+      archiveUI.classList.remove("hidden");
+      archiveUI.classList.add("visible");
+      homeTextEl.style.display = "none";
+      subTextEl.style.display = "none";
+      setHomeVisible(true);
+      isUxuiGameActive = false;
+
+      archiveConsole.innerHTML = "";
+      pushArchiveLine("ARCHIVE READY", "시작합니다. 랜덤 로그를 호출해 보세요.");
+    }
+
+    function pushArchiveLine(prefix, text) {
+      const line = document.createElement("div");
+      line.className = "archive-line";
+      line.innerHTML = `<span class="archive-line-prefix">[${prefix}]</span> ${text}`;
+      archiveConsole.appendChild(line);
+      if (archiveConsole.children.length > 40) {
+        archiveConsole.removeChild(archiveConsole.firstChild);
+      }
+      archiveConsole.scrollTop = archiveConsole.scrollHeight;
+    }
+
+    function archiveRollLog() {
+      if (currentState !== 8) return;
+      const log = archiveLogs[Math.floor(Math.random() * archiveLogs.length)];
+      pushArchiveLine("LOG", log);
+    }
+
+    archiveRollBtn.addEventListener("click", archiveRollLog);
+
+    /******************************************************************
+     * 8. DETAIL BACK 동작
+     ******************************************************************/
+    detailBackBtn.addEventListener("click", () => {
+      detailUI.classList.add("hidden");
+      detailUI.classList.remove("visible");
+
+      if (detailSource === "contents") {
+        currentState = 3;
+        contentsUI.classList.remove("hidden");
+        contentsUI.classList.add("visible");
+      } else if (detailSource === "uxui") {
+        currentState = 4;
+        uxuiGameUI.classList.remove("hidden");
+        uxuiGameUI.classList.add("visible");
+        isUxuiGameActive = true;
+      } else if (detailSource === "graphic") {
+        currentState = 7;
+        graphicUI.classList.remove("hidden");
+        graphicUI.classList.add("visible");
+      }
+
+      currentDetailProject = null;
+    });
+
+    /******************************************************************
+     * 9. 키보드 이벤트 (UX/UI, ARCHIVE)
+     ******************************************************************/
+    document.addEventListener("keydown", (e) => {
+      if (currentState === 4) {
+        if (uxuiKeys.hasOwnProperty(e.key)) {
+          uxuiKeys[e.key] = true;
+          e.preventDefault();
+        }
+        if (e.key === "Enter" && uxuiActiveProject) {
+          e.preventDefault();
+          openUxuiDetail(uxuiActiveProject);
+        }
+      }
+      if (currentState === 8) {
+        if (e.code === "Space") {
+          e.preventDefault();
+          archiveRollLog();
+        } else if (e.key === "Backspace") {
+          e.preventDefault();
+          archiveConsole.innerHTML = "";
+          pushArchiveLine("CLEAR", "콘솔을 비웠습니다.");
+        }
+      }
+    });
+
+    document.addEventListener("keyup", (e) => {
+      if (currentState === 4 && uxuiKeys.hasOwnProperty(e.key)) {
+        uxuiKeys[e.key] = false;
+        e.preventDefault();
+      }
+    });
+
+    /******************************************************************
+     * 10. 메인 루프 / 리사이즈 / 마우스
+     ******************************************************************/
+    function animate() {
+      ctx.fillStyle = "rgba(7, 11, 14, 0.35)";
+      ctx.fillRect(0, 0, width, height);
+      time++;
+      particles.forEach((p) => {
+        p.update(time);
+        p.draw();
+      });
+      requestAnimationFrame(animate);
+    }
+
+    function uxuiGameLoop() {
+      if (isUxuiGameActive && currentState === 4) {
+        uxuiCtx.clearRect(0, 0, uxuiCanvas.width, uxuiCanvas.height);
+        drawUxuiBackground();
+        drawUxuiConnections();
+        drawUxuiProjects();
+        updateUxuiPlayer();
+        drawUxuiPlayer();
+      }
+      requestAnimationFrame(uxuiGameLoop);
+    }
+
+    window.addEventListener("resize", () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+      if (width > 0 && height > 0) {
+        if (currentState === 0) setupParticlesForState(0);
+        else if (currentState === 1) setupParticlesForState(1);
+      }
+      if (currentState === 3) {
+        updatePosterPositions();
+      }
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    });
+
+    init();
+    animate();
+    uxuiGameLoop();
+  </script>
+</body>
+</html>
